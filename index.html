@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deriv Rise/Fall 10-Tick Analyzer</title>
+<style>
+body{background:#020617;color:#e5e7eb;font-family:Arial,Helvetica,sans-serif;padding:16px}
+.card{background:#0f172a;border-radius:14px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);margin-bottom:16px}
+h1{margin:0 0 8px;font-size:22px}
+select,button{padding:10px;border-radius:10px;border:1px solid #334155;background:#020617;color:#e5e7eb}
+button{cursor:pointer;margin-top:8px}
+.signal{font-size:32px;font-weight:700;text-align:center;margin-top:12px}
+.up{color:#22c55e}
+.down{color:#ef4444}
+.wait{color:#facc15}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>Deriv Rise/Fall 10-Tick Analyzer</h1>
+<div class="muted">Tracks last 10 ticks and recommends strong entry if probability ≥ 60%</div>
+<div>
+<label>Market</label><br/>
+<select id="symbol">
+<option value="R_100">Volatility 100</option>
+<option value="R_75">Volatility 75</option>
+<option value="R_30">Volatility 30</option>
+<option value="R_25">Volatility 25</option>
+<option value="R_10">Volatility 10</option>
+<option value="R_100s">Volatility 100 (1s)</option>
+<option value="R_75s">Volatility 75 (1s)</option>
+<option value="R_30s">Volatility 30 (1s)</option>
+<option value="R_25s">Volatility 25 (1s)</option>
+<option value="R_10s">Volatility 10 (1s)</option>
+</select>
+<br>
+<button id="start">Start</button>
+<button id="stop">Stop</button>
+</div>
+<div class="card" style="text-align:center">
+<div class="signal wait" id="signal">WAIT ⏳</div>
+<div id="probabilities" class="muted">Collecting ticks…</div>
+</div>
+</div>
+<script>
+const APP_ID = 1089; // Deriv demo app_id
+let ws;
+let ticks = [];
+
+function start(){
+  stop();
+  ticks = [];
+  const symbol = document.getElementById('symbol').value;
+  ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${APP_ID}`);
+  ws.onopen = ()=>{
+    ws.send(JSON.stringify({ticks: symbol, subscribe: 1}));
+  };
+  ws.onmessage = (msg)=>{
+    const data = JSON.parse(msg.data);
+    if(data.tick){
+      processTick(data.tick.quote);
+    }
+  };
+}
+
+function stop(){ if(ws) ws.close(); document.getElementById('signal').className='signal wait'; document.getElementById('signal').innerText='WAIT ⏳'; document.getElementById('probabilities').innerText='Collecting ticks…';}
+
+function processTick(price){
+  if(ticks.length >= 10) ticks.shift();
+  ticks.push(price);
+  analyze();
+}
+
+function analyze(){
+  if(ticks.length < 2) return;
+  let rise=0, fall=0;
+  for(let i=1;i<ticks.length;i++){
+    if(ticks[i] > ticks[i-1]) rise++;
+    else if(ticks[i] < ticks[i-1]) fall++;
+  }
+  const total = rise+fall;
+  const riseProb = ((rise/total)*100).toFixed(1);
+  const fallProb = ((fall/total)*100).toFixed(1);
+  document.getElementById('probabilities').innerText = `Rise: ${riseProb}% | Fall: ${fallProb}%`;
+  if(riseProb>=60) showSignal('RISE ↑','up');
+  else if(fallProb>=60) showSignal('FALL ↓','down');
+  else showSignal('WAIT ⏳','wait');
+}
+
+function showSignal(text, cls){
+  const el=document.getElementById('signal');
+  el.className='signal '+cls;
+  el.innerText=text;
+}
+
+document.getElementById('start').onclick=start;
+document.getElementById('stop').onclick=stop;
+</script>
+</body>
+</html>
